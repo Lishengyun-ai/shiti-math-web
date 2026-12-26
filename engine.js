@@ -1,0 +1,165 @@
+// 浏览器和微信小程序共用的纯逻辑。日期按北京时间的自然日计算。
+const MathBook = (() => {
+  const topics = ['四则运算','分数运算','小数运算','周长与面积','倍数关系','时间计算','单位换算','其他']
+  const levels = ['基础','变式','进阶']
+  const today = () => new Date(Date.now()+28800000).toISOString().slice(0,10)
+  const add = (day,n) => new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)
+  const id = () => Date.now().toString(36)+Math.random().toString(36).slice(2,11)
+  function newItem(fields, day=today()){
+    return {...fields,id:id(),created:day,due:add(day,1),stage:0,miss:1,history:[]}
+  }
+  function mark(q,ok,day=today(),input=''){
+    q.history.push({day,ok,input})
+    if(!ok){
+      q.miss++
+      q.stage=0
+      q.due=add(day,1)
+    }else if(day>=q.due){
+      // 第 2、7、15、30 天，之后每隔 30 天抽查。提前练习不跨级。
+      q.due=add(day,[5,8,15,30,30][q.stage])
+      q.stage=Math.min(4,q.stage+1)
+    }
+  }
+  function clean(s){
+    return String(s).trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
+      .replace(/[\s,，]/g,c=>c.trim()?'，':'').replace(/[／÷]/g,'/').replace(/。/g,'.').replace(/[－−]/g,'-').replace(/％/g,'%')
+  }
+  function number(s){
+    if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\/\d+|%)?$/.test(s)) return NaN
+    const [a,b]=s.replace('%','').split('/')
+    return Number(a)/(s.endsWith('%')?100:Number(b??1))
+  }
+  function correct(input,answer){
+    const a=clean(input), b=clean(answer)
+    if(!a||!b)return false
+    return a===b || Math.abs(number(a)-number(b))<1e-10
+  }
+  function infer(raw){
+    const s=clean(raw).replace(/[×xX]/g,'*').replace(/（/g,'(').replace(/）/g,')').replace(/[=＝?？]+$/,'')
+    const hint=/周长|面积/.test(raw)?3:/倍/.test(raw)?4:/分钟|小时/.test(raw)?5:/厘米|千克|米|克/.test(raw)?6:/\d+\/\d+/.test(raw)?1:/\d+\.\d+/.test(raw)?2:7
+    const base={topic:topics[hint],type:hint===7?'综合题':'应用题',level:0}
+    if(!s||s.length>90||!/^[\d()+*/.-]+$/.test(s))return base
+    let i=0,steps=[]
+    function atom(){
+      if(s[i]==='-'){i++;return -atom()}
+      if(s[i]==='('){
+        i++
+        const v=read(0)
+        if(s[i++]!==')')throw Error()
+        return v
+      }
+      const m=s.slice(i).match(/^\d+(?:\.\d+)?/)
+      if(!m)throw Error()
+      i+=m[0].length
+      return Number(m[0])
+    }
+    function read(p){
+      let v=atom()
+      while(i<s.length){
+        const op=s[i], prec={'+':1,'-':1,'*':2,'/':2}[op]
+        if(!prec||prec<=p)break
+        i++
+        const r=read(prec),l=v
+        v=op==='+'?l+r:op==='-'?l-r:op==='*'?l*r:l/r
+        if(!Number.isFinite(v)||Math.abs(v)>1e10)throw Error()
+        const f=x=>Number(x.toFixed(9))
+        steps.push(f(l)+' '+({'*':'×','/':'÷'}[op]||op)+' '+f(r)+' = '+f(v))
+      }
+      return v
+    }
+    try{
+      const ans=read(0)
+      if(i!==s.length||!steps.length)return base
+      const topic=topics[hint===1 && !raw.includes('÷')?1:hint===2?2:0]
+      return {topic,type:'计算题',level:Math.min(2,steps.length-1),answer:Math.abs(ans-Number(ans.toFixed(8)))<1e-11?String(Number(ans.toFixed(8))):'',explain:'先算括号，再算乘除，最后算加减。计算过程（小数可能近似） '+steps.join('，')}
+    }catch{return base}
+  }
+  function variant(source,level){
+    const pick=n=>1+Math.floor(Math.random()*n)
+    const a=pick(8)+2,b=pick(7)+1,c=pick(6)+1,d=a+b+c
+    const banks=[
+      [
+        [a+' × ('+b+' + '+c+') = ?',a*(b+c),'先求括号内的和 '+(b+c)+'，再乘 '+a+'。'],
+        ['每盒有 '+a+' 支铅笔，买了 '+b+' 盒，送出 '+c+' 支，还剩几支？',a*b-c,'先求总数 '+a+' × '+b+'，再减去送出的数量。'],
+        ['('+a+' + □) × '+b+' = '+(a+c)*b+'，□ 里填几？',c,'先用积除以 '+b+'，再减去 '+a+'。']
+      ],[
+        [a+'/'+d+' + '+b+'/'+d+' = ?',(a+b)+'/'+d,'同分母分数相加，分母不变，分子相加。'],
+        ['一条彩带用去全长的 '+a+'/'+d+'，又用去全长的 '+b+'/'+d+'，还剩全长的几分之几？',c+'/'+d,'用 1 减去两次用掉的分数之和。'],
+        ['一本书读了 '+a+'/'+d+'，还剩 '+(b+c)*b+' 页。这本书共几页？',d*b,'剩下的页数占全书的 '+(b+c)+'/'+d+'，用剩余页数除以这个分数。']
+      ],[
+        [(a/10)+' + '+(b/100)+' = ?',(10*a+b)/100,'对齐小数点，按位相加。'],
+        ['一支笔 '+a/10+' 元，买 '+b+' 支要多少元？',a*b/10,'单价乘数量，积保留一位小数。'],
+        ['每个本子 '+(a+b/10)+' 元，买 '+c+' 个，付 100 元，应找回多少元？',(1000-(10*a+b)*c)/10,'总价等于单价乘数量，再从 100 元中减去总价。']
+      ],[
+        ['长方形长 '+d+' 厘米，宽 '+a+' 厘米，面积是多少平方厘米？',d*a,'面积等于长乘宽。'],
+        ['长方形周长 '+2*(d+a)+' 米，长 '+d+' 米，宽多少米？',a,'周长除以 2 得到长与宽的和，再减去长。'],
+        ['长方形花坛长 '+d+' 米，宽 '+b+' 米。长减少 '+a+' 米，宽不变，面积减少多少平方米？',a*b,'减少的部分是长 '+a+' 米、宽 '+b+' 米的长方形。']
+      ],[
+        ['红球有 '+a+' 个，蓝球是红球的 '+b+' 倍，蓝球有几个？',a*b,'一份的数量乘倍数。'],
+        ['两筐共 '+a*(b+1)+' 个梨，第二筐是第一筐的 '+b+' 倍。第一筐有几个？',a,'总数除以总份数 '+(b+1)+'。'],
+        ['小禾比小川多 '+c*(a-1)+' 张卡片，小禾的张数是小川的 '+a+' 倍。两人共多少张？',c*(a+1),'差对应 '+(a-1)+' 份，求出一份后乘 '+(a+1)+'。']
+      ],[
+        [a+' 小时 '+b+' 分钟一共多少分钟？',a*60+b,'1 小时等于 60 分钟。'],
+        ['从 '+a+' 时 '+(60-b)+' 分到 '+(a+1)+' 时 '+c+' 分，经过多少分钟？',b+c,'先算到整点的 '+b+' 分钟，再加 '+c+' 分钟。'],
+        ['从 '+a+' 时开始练习，到 '+(a+1)+' 时 '+(b+10)+' 分结束，中途休息 '+c+' 分钟，实际练习多少分钟？',70+b-c,'把总时长换成分钟，再减去休息时间。']
+      ],[
+        [a+' 米 '+b+' 厘米等于多少厘米？',100*a+b,'1 米等于 100 厘米。'],
+        ['一根 '+a+' 米的绳子剪去 '+b*10+' 厘米，剩下多少厘米？',100*a-b*10,'先统一成厘米再相减。'],
+        ['每袋重 '+a*100+' 克，'+b+' 袋比 10 千克轻多少克？',10000-a*b*100,'先把 10 千克换成 10000 克，再减去总重量。']
+      ]
+    ]
+    const row=banks[topics.indexOf(source.topic)]?.[level]
+    if(!row)return original(source)
+    return {text:row[0],answer:String(row[1]),explain:row[2],topic:source.topic,type:row[0].endsWith('?')?'计算题':'应用题',level,source:source.id}
+  }
+  function original(q){
+    const {text,answer,topic,type,level,explain}=q
+    return {text,answer,topic,type,level,explain,source:q.id,original:true}
+  }
+  function stats(items){
+    return [...new Set(items.map(q=>q.topic))].map(topic=>{
+      const qs=items.filter(q=>q.topic===topic), attempts=qs.flatMap(q=>q.history)
+      return {topic,count:qs.length,miss:qs.reduce((n,q)=>n+q.miss,0),accuracy:rate(attempts),mastery:Math.round(100*qs.reduce((n,q)=>n+q.stage,0)/(4*qs.length))}
+    }).sort((a,b)=>a.mastery-b.mastery||b.miss-a.miss)
+  }
+  function rate(rows){return rows.length?Math.round(100*rows.filter(x=>x.ok).length/rows.length)+'%':'—'}
+  function paper(items,count,topic='',level=-1,day=today()){
+    const pool=items.filter(q=>!q.pending&&(!topic||q.topic===topic))
+    const map=stats(pool)
+    const weight=q=>{
+      const t=map.find(s=>s.topic===q.topic)
+      return (q.due<=day?5:1)+(4-q.stage)+Math.min(6,q.miss)+Math.min(4,t.miss-t.count)+(100-t.mastery)/25
+    }
+    const result=[], seen=new Set()
+    let bag=[]
+    for(let i=0;i<count*10 && result.length<count && pool.length;i++){
+      if(!bag.length)bag=pool.map(q=>({q,rank:-Math.log(Math.random())/weight(q)})).sort((a,b)=>a.rank-b.rank)
+      const {q}=bag.shift()
+      const lev=level<0?Math.min(2,Math.floor(q.stage/2)+Math.floor(Math.random()*2)):level
+      const item=level<0&&!seen.has(q.text)&&q.due<=day&&i%3===0?original(q):variant(q,lev)
+      if(!seen.has(item.text)){seen.add(item.text);result.push(item)}
+    }
+    return result
+  }
+  function submit(items,questions,results,day=today()){
+    questions.forEach((v,i)=>{
+      const r=results[i]
+      let q=items.find(x=>x.text===v.text && x.answer===v.answer && !x.pending)
+      if(!r.ok&&!q){
+        const {source,original,...fields}=v
+        q=newItem(fields,day)
+        q.miss=0
+        items.unshift(q)
+      }
+      if(q)mark(q,r.ok,day,r.input)
+      const parent=items.find(x=>x.id===v.source&&!x.pending)
+      if(parent&&q!==parent){
+        if(!r.ok){parent.stage=0;parent.due=add(day,1);parent.miss++}
+        else if(!q)mark(parent,true,day,r.input)
+      }
+    })
+  }
+  return {topics,levels,today,add,id,newItem,mark,correct,infer,variant,original,stats,rate,paper,submit}
+})()
+if(typeof module!=='undefined')module.exports=MathBook
+else globalThis.MathBook=MathBook
