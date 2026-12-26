@@ -74,7 +74,16 @@ const MathBook = (() => {
       return {topic,type:'计算题',level:Math.min(2,steps.length-1),answer:Math.abs(ans-Number(ans.toFixed(8)))<1e-11?String(Number(ans.toFixed(8))):'',explain:'先算括号，再算乘除，最后算加减。计算过程（小数可能近似） '+steps.join('，')}
     }catch{return base}
   }
-  function variant(source,level){
+  const grades=Array.from('一二三四五六',g=>g+'年级')
+  const courses=['全国版','上海版'].flatMap((name,i)=>grades.slice(0,6-i).map(grade=>({
+    edition:i?'sh':'cn',grade,label:name+' · '+grade
+  })))
+  function course(profile={}){
+    const edition=profile.edition==='sh'?'sh':'cn'
+    return courses.find(c=>c.edition===edition&&c.grade===profile.grade)
+      ||courses.find(c=>c.edition===edition&&c.grade==='四年级')
+  }
+  function variant(source,level,profile){
     const pick=n=>1+Math.floor(Math.random()*n)
     const a=pick(8)+2,b=pick(7)+1,c=Math.min(pick(6)+1,a*b-1),d=a+b+c
     const banks=[
@@ -108,7 +117,36 @@ const MathBook = (() => {
         ['每袋重 '+a*100+' 克，'+b+' 袋比 10 千克轻多少克？',10000-a*b*100,'先把 10 千克换成 10000 克，再减去总重量。']
       ]
     ]
-    const row=banks[topics.indexOf(source.topic)]?.[level]
+    const index=topics.indexOf(source.topic)
+    if(!banks[index])return original(source)
+    const plan=course(profile)
+    const grade=grades.indexOf(plan.grade)+1
+    const sh=plan.edition==='sh'
+    // 学制决定毕业复习的起点。历史原题始终保留，变式才使用分级模板。
+    if(sh){
+      const local=[
+        ['上海科技馆有 '+a+' 组同学，每组 '+b+' 人，又来了 '+c+' 人。现在共有几人？',a*b+c,'先乘出原来的人数，再加上后来的人数。'],
+        ['沿黄浦江步道走了全程的 '+(a+b)+'/'+d+'，其中第一段占全程的 '+a+'/'+d+'。第二段占全程的几分之几？',b+'/'+d,'用两段合计占比减去第一段占比。'],
+        ['从学校到上海图书馆共 '+d/10+' 千米，已走 '+a/10+' 千米，还要走多少千米？',(b+c)/10,'总路程减去已走的路程，注意对齐小数点。'],
+        ['上海植物园一块长方形花地面积为 '+a*d+' 平方米，宽 '+a+' 米，长多少米？',d,'用面积除以宽求长。'],
+        ['上海博物馆两个展厅共有 '+a*(b+1)+' 件展品，甲厅是乙厅的 '+b+' 倍。甲厅有几件？',a*b,'先用总数除以 '+(b+1)+' 求一份，再乘 '+b+'。'],
+        ['上海地铁某班车 '+a+' 时 '+b+' 分发车，行驶 '+c+' 分钟后停靠 2 分钟，再开 '+a+' 分钟到站。全程共多少分钟？',c+2+a,'把两段行驶时间和中途停靠时间相加。'],
+        ['上海某小学接力赛每棒 '+a+' 米，交接 '+(b-1)+' 次。全程多少厘米？',a*b*100,'交接次数加一得到棒数，先求总米数，再乘 100。']
+      ]
+      banks[index][1]=local[index]
+    }
+    if(index===0&&grade<=2){
+      const place=sh?'上海动物园':'动物园'
+      banks[0]=[
+        [a+' + '+b+' = ?',a+b,'可以用凑十法计算。'],
+        [place+'有 '+(a+b)+' 只小鸟，飞走 '+a+' 只，还剩几只？',b,'用原有数量减去飞走的数量。'],
+        [place+'有 '+a+' 只鸟，飞来 '+b+' 只，又飞走 '+Math.min(c,b)+' 只，还剩几只？',a+b-Math.min(c,b),'先加上飞来的，再减去飞走的。']
+      ]
+    }
+    if(index===1&&grade<(sh?5:6)&&level===2){
+      banks[1][2]=['一本书第一天读了全书的 '+a+'/'+d+'，两天共读了 '+(a+b)+'/'+d+'，第三天读完。第三天比第二天多读或少读全书的几分之几？（填差的绝对值）',Math.abs(c-b)+'/'+d,'第二天读了 '+b+'/'+d+'，第三天读了 '+c+'/'+d+'，用大数减小数。']
+    }
+    const row=banks[index][level]
     if(!row)return original(source)
     return {text:row[0],answer:String(row[1]),explain:row[2],topic:source.topic,type:row[0].endsWith('?')?'计算题':'应用题',level,source:source.id}
   }
@@ -123,7 +161,7 @@ const MathBook = (() => {
     }).sort((a,b)=>a.mastery-b.mastery||b.miss-a.miss)
   }
   function rate(rows){return rows.length?Math.round(100*rows.filter(x=>x.ok).length/rows.length)+'%':'—'}
-  function paper(items,count,topic='',level=-1,day=today()){
+  function paper(items,count,topic='',level=-1,day=today(),profile){
     const pool=items.filter(q=>!q.pending&&(!topic||q.topic===topic))
     const map=stats(pool)
     const weight=q=>{
@@ -131,12 +169,14 @@ const MathBook = (() => {
       return (q.due<=day?5:1)+(4-q.stage)+Math.min(6,q.miss)+Math.min(4,t.miss-t.count)+(100-t.mastery)/25
     }
     const result=[], seen=new Set()
+    const plan=course(profile)
+    const graduation=plan.grade===(plan.edition==='sh'?'五年级':'六年级')
     let bag=[]
     for(let i=0;i<count*10 && result.length<count && pool.length;i++){
       if(!bag.length)bag=pool.map(q=>({q,rank:-Math.log(Math.random())/weight(q)})).sort((a,b)=>a.rank-b.rank)
       const {q}=bag.shift()
-      const lev=level<0?Math.min(2,Math.floor(q.stage/2)+Math.floor(Math.random()*2)):level
-      const item=level<0&&!seen.has(q.text)&&q.due<=day&&i%3===0?original(q):variant(q,lev)
+      const lev=level<0?Math.min(2,Math.floor(q.stage/2)+Math.floor(Math.random()*2)+(graduation&&q.stage>=2?1:0)):level
+      const item=level<0&&!seen.has(q.text)&&q.due<=day&&i%3===0?original(q):variant(q,lev,profile)
       if(!seen.has(item.text)){seen.add(item.text);result.push(item)}
     }
     return result
@@ -193,7 +233,7 @@ const MathBook = (() => {
     if(!dot(top)||!dot(bottom)||bar.right-bar.left<0.85*w||bar.bottom-bar.top>0.35*w)return text
     return text.replace(/[=＝]/,'÷').replace(/[:：]([?？])$/,'$1')
   }
-  return {repairDivision,topics,levels,today,add,id,newItem,mark,correct,infer,variant,original,stats,rate,paper,submit}
+  return {course,courses,grades,repairDivision,topics,levels,today,add,id,newItem,mark,correct,infer,variant,original,stats,rate,paper,submit}
 })()
 if(typeof module!=='undefined')module.exports=MathBook
 else globalThis.MathBook=MathBook

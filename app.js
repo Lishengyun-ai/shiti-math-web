@@ -9,7 +9,15 @@ const ic=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/
 const btn=(action,label,cls='',value='')=>'<button type="button" class="'+cls+'" data-act="'+action+'" data-v="'+esc(value)+'">'+label+'</button>'
 const options=(arr,v)=>arr.map((s,i)=>'<option value="'+i+'" '+(i===v?'selected':'')+'>'+esc(s)+'</option>').join('')
 const key='shiti-v1'
-const student=(name,grade)=>({id:id(),name,grade,items:[],papers:[]})
+const {course,courses}=MathBook
+function courseSelect(profile,field){
+ const idx=courses.indexOf(course(profile))
+ return '<select aria-label="版本与年级" name="'+field+'">'+options(courses.map(c=>c.label),idx)+'</select>'
+}
+function courseBar(){
+ return '<div class="courseBar"><b>数学版本</b>'+courseSelect(s,'currentCourse')+'<small>'+(course(s).edition==='sh'?'上海版 · 五年制小学':'全国版 · 六年制小学')+'　切换保留错题与进度</small></div>'
+}
+const student=(name,grade,edition='cn')=>({id:id(),name,grade,edition,items:[],papers:[]})
 function demo(){
  const s=student('小禾','四年级')
  s.demo=true
@@ -68,7 +76,7 @@ function home(){
  const open=s.papers.filter(x=>!x.results && x.published)
  const shortcut=(k,title,caption,act,cls)=>btn(act,`<span class="tile ${cls}">${ic(k)}</span><div class="grow"><h3>${title}</h3><small>${caption}</small></div>${ic('next')}`,'shortcut card')
  return `<div class="row welcome"><h1>${teacher?'教学工作台':'你好，'+esc(s.name)+'！'}${s.demo?'<span class="demo">示例学员</span>':''}</h1><small>${ic('calendar')}${date.getUTCMonth()+1}月${date.getUTCDate()}日 · 星期${'日一二三四五六'[d]}</small></div>
- <div class="grid top"><section class="hero"><div class="label">${ic('review')} ${teacher?'学员复习计划':'今日复习'}</div>
+ ${courseBar()}<div class="grid top"><section class="hero"><div class="label">${ic('review')} ${teacher?'学员复习计划':'今日复习'}</div>
  <h2>${n?'还有 <em>'+n+'</em> 道题待复习':'今天的复习已完成'}</h2>
  <p>${n?'涉及 '+new Set(due().map(q=>q.topic)).size+' 个知识点，预计 '+2*Math.min(n,10)+' 分钟'+(n>10?'（先练 10 题）':''):'下次复习会按答题情况自动安排'}</p>
  ${btn(n?'review':'add',(n?'开始复习':'录入错题')+ic('arrow'),'primary heroBtn')}
@@ -111,8 +119,8 @@ function go(next){
 }
 function profile(){
  modal('学员与数据',`<p>切换当前档案。示例学员包含模拟记录，建议新建昵称开始练习。</p>
- ${db.students.map((x,i)=>btn('switch',esc(x.name)+' · '+esc(x.grade)+(x.demo?'（示例）':'')+(s===x?ic('check'):''),'choice',i)).join('')}
- <form id="create"><label>新学员昵称<input required maxlength="12" name="name" placeholder="请勿填写真实姓名"></label><label>年级<select name="grade">${['一','二','三','四','五','六'].map(g=>'<option>'+g+'年级</option>').join('')}</select></label><button class="primary">新建并切换</button></form>
+ ${db.students.map((x,i)=>btn('switch',esc(x.name)+' · '+course(x).label+(x.demo?'（示例）':'')+(s===x?ic('check'):''),'choice',i)).join('')}
+ <form id="create"><label>新学员昵称<input required maxlength="12" name="name" placeholder="请勿填写真实姓名"></label><label>版本与年级${courseSelect(s,"newCourse")}</label><button class="primary">新建并切换</button></form>
  <hr><h3>本机数据</h3><p>清理浏览器或换设备前请先备份。备份含当前学员的题目与记录，请妥善保管。角色切换仅用于体验，不具备账号隔离。</p><div class="tools">${btn('backup','备份当前学员','outline')}${btn('restore','导入文件','outline')}${btn('remove','删除当前档案','danger')}</div>`)
 }
 function detail(q){
@@ -177,7 +185,7 @@ const kinds=['每日训练卷','每周训练卷','专项训练卷','自定义试
 let kind=0
 function papers(){
  return heading('智能组卷',btn('restore','导入作业或成绩','outline'))+
- panel('生成新试卷',`<p>优先选择到期和反复出错的题目。使用本地题型模板，按知识点生成不同情境和解法的练习。</p>
+ courseBar()+panel('生成新试卷',`<p>优先选择到期和反复出错的题目。使用本地题型模板，按知识点生成不同情境和解法的练习。</p>
  <div class="tabs">${kinds.map((k,i)=>btn('kind',k,i===kind?'active':'plain',i)).join('')}</div>
  <form id="generate"><div class="tools"><label>知识点<select name="topic">${options(['全部知识点',...topics],kind===2?topics.indexOf(approved()[0]?.topic)+1:0)}</select></label>
  <label>难度<select name="level">${options(['自适应',...levels],0)}</select></label>
@@ -186,7 +194,7 @@ function papers(){
  <button class="primary">${ic('spark')}生成试卷</button></form>`)+panel('历史试卷',s.papers.map(p=>btn('view','<div class="grow"><h3>'+esc(p.title)+'</h3><small>'+esc(p.day)+' · '+p.questions.length+' 题</small></div>'+(p.results?rate(p.results):p.published?'已发布':'待完成')+ic('next'),'qrow',p.id)).join('')||empty('生成的试卷会保存到当前学员档案'))
 }
 function make(title,questions,published=false){
- const p={id:id(),title,questions,day:today(),published}
+ const p={id:id(),title:course(s).label+' · '+title,edition:course(s).edition,grade:course(s).grade,questions,day:today(),published}
  s.papers.unshift(p);save();return p
 }
 function sheet(){
@@ -255,6 +263,13 @@ async function restore(file){
 }
 document.addEventListener('change',e=>{
  const el=e.target
+ if(el.name==='currentCourse'){
+   const {edition,grade,label}=courses[el.value]
+   s.edition=edition;s.grade=grade;save()
+   const hint=el.closest('.courseBar').querySelector('small')
+   hint.textContent=(edition==='sh'?'上海版 · 五年制小学':'全国版 · 六年制小学')+'　切换保留错题与进度'
+   toast('已切换为 '+label)
+ }
  if(el.id==='file'&&el.files[0])ocr(el.files[0],el.form)
  if(el.id==='topic'){filter=topics[el.value-1]||'';$('#rows').innerHTML=rows(filtered())}
 })
@@ -305,10 +320,10 @@ document.addEventListener('click',async e=>{
  }
  case 'review':start(make('每日复习',due().slice(0,10).map(original)));break
  case 'single':start(make('原题练习',[original(q)]));break
- case 'similar':modal('举一反三','<p>按「'+esc(q.topic)+'」的题型模板生成一道新练习。</p>'+levels.map((l,i)=>btn('variant',l+ic('next'),'choice',q.id+':'+i)).join('')+(ai?btn('aiVariant','AI 生成变式','outline',q.id):''));break
+ case 'similar':modal('举一反三','<p>'+course(s).label+'，按「'+esc(q.topic)+'」的题型模板生成一道新练习。</p>'+levels.map((l,i)=>btn('variant',l+ic('next'),'choice',q.id+':'+i)).join('')+(ai?btn('aiVariant','AI 生成变式','outline',q.id):''));break
  case 'aiVariant':try{const a=await analyze(q.text,1);if(a)edit(a)}catch{alert('模型调用失败')};break
  case 'variant':{
-  const [qid,lev]=v.split(':'),item=variant(s.items.find(x=>x.id===qid),+lev)
+  const [qid,lev]=v.split(':'),item=variant(s.items.find(x=>x.id===qid),+lev,s)
   if(item.original){alert('该知识点暂时只能练习原题。');break}
   start(make('举一反三',[item]));break
  }
@@ -337,7 +352,7 @@ document.addEventListener('submit',e=>{
  switch(f.id){
  case 'create':
   if(!d.name)return alert('请填写昵称')
-  s=student(d.name,d.grade);db.index=db.students.push(s)-1;save();go('home');break
+  s=student(d.name,courses[d.newCourse].grade,courses[d.newCourse].edition);db.index=db.students.push(s)-1;save();go('home');break
  case 'edit':{
    const pending=e.submitter?.value==='pending'
    const fields={text:d.text,answer:d.answer,explain:d.explain,level:+d.level,type:d.type,topic:topics[d.topic],pending}
@@ -349,7 +364,7 @@ document.addEventListener('submit',e=>{
  }
  case 'generate':{
   if(kind===2&&d.topic==='0')return toast('专项训练需要选择知识点')
-  const items=paper(s.items,+d.count,topics[d.topic-1],d.level-1)
+  const items=paper(s.items,+d.count,topics[d.topic-1],d.level-1,today(),s)
   if(!items.length)return toast('该范围还没有已通过的错题，请先录入')
   preview=make(d.name||kinds[kind],items);go('preview')
   if(items.length<+d.count)toast('已去除重复题，实际生成 '+items.length+' 题')
