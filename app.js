@@ -128,7 +128,7 @@ async function ocr(file,form){
  try{
   if(file.size>15000000)throw Error()
   const image=await createImageBitmap(file)
-  const canvas=document.createElement('canvas'),scale=Math.min(2,1900/Math.max(image.width,image.height))
+  const canvas=document.createElement('canvas'),scale=Math.min(1,1900/Math.max(image.width,image.height))
   canvas.width=image.width*scale;canvas.height=image.height*scale
   const ctx=canvas.getContext('2d')
   ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
@@ -137,7 +137,8 @@ async function ocr(file,form){
   const lib=location.origin+'/lib'
   worker??=Tesseract.createWorker('chi_sim',1,{workerPath:lib+'/worker.min.js',workerBlobURL:false,corePath:lib,langPath:lib})
   const r=await (await worker).recognize(canvas)
-  const text=r.data.text.replace(/\s/g,'').slice(0,600)
+  const raw=r.data.text.replace(/\s/g,'').slice(0,600)
+  const text=MathBook.repairDivision(raw,ctx.getImageData(0,0,canvas.width,canvas.height))
   if(!text)throw Error()
   form.elements.text.value=text
   fill(form,infer(text))

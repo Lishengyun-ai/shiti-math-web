@@ -76,7 +76,7 @@ const MathBook = (() => {
   }
   function variant(source,level){
     const pick=n=>1+Math.floor(Math.random()*n)
-    const a=pick(8)+2,b=pick(7)+1,c=pick(6)+1,d=a+b+c
+    const a=pick(8)+2,b=pick(7)+1,c=Math.min(pick(6)+1,a*b-1),d=a+b+c
     const banks=[
       [
         [a+' × ('+b+' + '+c+') = ?',a*(b+c),'先求括号内的和 '+(b+c)+'，再乘 '+a+'。'],
@@ -159,7 +159,41 @@ const MathBook = (() => {
       }
     })
   }
-  return {topics,levels,today,add,id,newItem,mark,correct,infer,variant,original,stats,rate,paper,submit}
+  // 只修正单行算式中唯一可疑的等号。上下小点与中间长线必须同时存在。
+  function repairDivision(text,{width,height,data}){
+    if(!/^[\d+×*/().-]+[=＝]\d+([=＝][:：]?[?？]?)?$/.test(text))return text
+    const runs=[]
+    let active=false
+    for(let x=0;x<width;x++){
+      let dark=false
+      for(let y=0;y<height;y++)if(data[4*(y*width+x)]<128){dark=true;break}
+      if(dark&&!active)runs.push([x,x])
+      if(dark)runs[runs.length-1][1]=x
+      active=dark
+    }
+    const idx=text.search(/[=＝]/)
+    const span=runs[idx]
+    if(!span||span[1]-span[0]<9)return text
+    const [left,right]=span,w=right-left+1
+    const bands=[]
+    active=false
+    for(let y=0;y<height;y++){
+      let min=width,max=-1
+      for(let x=left;x<=right;x++)if(data[4*(y*width+x)]<128){min=Math.min(min,x);max=x}
+      if(max!==-1){
+        if(!active)bands.push({left:min,right:max,top:y,bottom:y})
+        const row=bands[bands.length-1]
+        row.left=Math.min(row.left,min);row.right=Math.max(row.right,max);row.bottom=y
+      }
+      active=max!==-1
+    }
+    if(bands.length!==3)return text
+    const [top,bar,bottom]=bands
+    const dot=b=>b.right-b.left<0.4*w && b.bottom-b.top<0.4*w && Math.abs(b.left+b.right-left-right)<0.3*w
+    if(!dot(top)||!dot(bottom)||bar.right-bar.left<0.85*w||bar.bottom-bar.top>0.35*w)return text
+    return text.replace(/[=＝]/,'÷').replace(/[:：]([?？])$/,'$1')
+  }
+  return {repairDivision,topics,levels,today,add,id,newItem,mark,correct,infer,variant,original,stats,rate,paper,submit}
 })()
 if(typeof module!=='undefined')module.exports=MathBook
 else globalThis.MathBook=MathBook
