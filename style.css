@@ -31,3 +31,11 @@ form{display:grid;gap:14px;margin-top:20px}form .primary{min-height:44px}.tools,
 @media(max-width:440px){.hero img{bottom:-14%;right:-4%}.hero{padding:18px}.hero h2{font-size:21px}.hero p{font-size:12px}.card:not(.strip,.shortcut){padding:16px}.welcome h1{max-width:62%;overflow-wrap:anywhere}.account b{display:none}.tabs{gap:1px}.graph small{font-size:11px}}
 @media print{header,footer,.noPrint,.title button,#toast{display:none!important}main,.sheet{padding:0;border:0;box-shadow:none}body,:root{color:black;background:white}article{min-height:36mm}.note{padding:0}h1{font-size:20pt}@page{size:A4;margin:18mm}}
 @media(min-width:781px){.grid>.card+.card{margin-top:0}}
+.appActions,.installInfo{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.appActions{justify-content:space-between;align-items:flex-start}
+.appActions .courseBar{margin:0}
+.installLink{flex:none;font-size:14px;color:var(--green);background:white;border:1px solid #c5e3d3;padding:7px 12px}
+.installInfo{margin-top:18px}.installInfo img{border-radius:16px}
+header{padding-top:env(safe-area-inset-top)}
+@media(max-width:420px){.appActions .courseBar b{display:none}.appActions .courseBar small{font-size:11px}.appActions{gap:4px}.installLink{padding-inline:8px}}
+@media(display-mode:standalone){body{overscroll-behavior-y:contain}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}

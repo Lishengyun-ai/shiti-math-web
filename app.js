@@ -76,7 +76,7 @@ function home(){
  const open=s.papers.filter(x=>!x.results && x.published)
  const shortcut=(k,title,caption,act,cls)=>btn(act,`<span class="tile ${cls}">${ic(k)}</span><div class="grow"><h3>${title}</h3><small>${caption}</small></div>${ic('next')}`,'shortcut card')
  return `<div class="row welcome"><h1>${teacher?'教学工作台':'你好，'+esc(s.name)+'！'}${s.demo?'<span class="demo">示例学员</span>':''}</h1><small>${ic('calendar')}${date.getUTCMonth()+1}月${date.getUTCDate()}日 · 星期${'日一二三四五六'[d]}</small></div>
- ${courseBar()}<div class="grid top"><section class="hero"><div class="label">${ic('review')} ${teacher?'学员复习计划':'今日复习'}</div>
+ <div class="appActions">${courseBar()}${btn('installGuide',installed()?'离线设置':'安装 App','installLink')}</div><div class="grid top"><section class="hero"><div class="label">${ic('review')} ${teacher?'学员复习计划':'今日复习'}</div>
  <h2>${n?'还有 <em>'+n+'</em> 道题待复习':'今天的复习已完成'}</h2>
  <p>${n?'涉及 '+new Set(due().map(q=>q.topic)).size+' 个知识点，预计 '+2*Math.min(n,10)+' 分钟'+(n>10?'（先练 10 题）':''):'下次复习会按答题情况自动安排'}</p>
  ${btn(n?'review':'add',(n?'开始复习':'录入错题')+ic('arrow'),'primary heroBtn')}
@@ -105,6 +105,48 @@ function report(){
   return '<div>'+count+'<i style="height:'+Math.max(2,120*count/max)+'px"></i><small>'+d.slice(5)+'</small></div>'
  }).join('')
  return heading('学习报告',btn('profile',esc(s.name)+ic('down'),'outline'))+'<div class="grid"><div>'+panel('近 7 天训练量','<div class="graph">'+graph+'</div><p>共练习 '+week.length+' 题 · 正确率 '+rate(week)+' · 前 7 天 '+rate(prev)+'</p>')+panel('反复出错',rows(approved().filter(q=>q.miss>1).sort((a,b)=>b.miss-a.miss)))+'</div>'+panel('知识漏洞地图','<p>按每题通过的复习阶段取平均值。通过四轮后仍会每月抽查。</p>'+map(99))+'</div>'
+}
+let promptEvent
+const installed=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true
+let offline='正在准备离线练习…'
+function setOfflineStatus(text){
+ offline=text
+ const line=$('#offlineStatus')
+ if(line)line.textContent=text
+}
+function installGuide(){
+ const apple='<h3>iPhone / iPad</h3><p>用 Safari 打开本站，点「共享」→「添加到主屏幕」，如有「作为网页 App 打开」请开启，然后点「添加」。</p>'
+ const android='<h3>安卓手机</h3><p>用 Chrome 打开本站，点右上角菜单 →「添加到主屏幕」→「安装」。微信内请先选「在浏览器打开」。</p>'
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)
+ const guide=installed()?'':(promptEvent?btn('promptInstall','安装到此设备','primary'):'')+
+ '<p>已有记录请先在「学员与备份」导出。安装后若未显示，可导入恢复。</p>'+(ios?apple+android:android+apple)
+ modal(installed()?'离线设置':'安装拾题','<div class="installInfo"><img width="64" height="64" src="/icon-192.png" alt=""><div><h3>拾题 · 数学错题本</h3><small id="offlineStatus">'+offline+'</small></div></div>'+guide+
+ '<hr><h3>离线拍照识别</h3><p>离线练习就绪后，手动录题、复习和组卷都能断网使用。离线拍照需提前下载约 14 MB 的识别组件。</p><div class="tools">'+btn('prepareOCR','下载识别组件','outline')+btn('profile','学员与备份','link')+'</div>')
+}
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();promptEvent=e
+ if(dialog.open&&$('#offlineStatus'))installGuide()
+})
+window.addEventListener('appinstalled',()=>{promptEvent=null;dialog.close();toast('已添加拾题')})
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
+  const next=reg.installing
+  next?.addEventListener('statechange',()=>{
+   if(next.state==='redundant'&&!reg.active)setOfflineStatus('缓存失败，请联网重试')
+   if(next.state==='installed'&&navigator.serviceWorker.controller)toast('新版已就绪，关闭所有拾题窗口后重新打开即可更新')
+  })
+  return navigator.serviceWorker.ready
+ }).then(()=>setOfflineStatus('离线练习已就绪')).catch(()=>setOfflineStatus('离线准备失败，请联网后重试'))
+}else setOfflineStatus('当前浏览器不支持离线模式')
+function prepareOCR(b){
+ const worker=navigator.serviceWorker?.controller
+ if(!worker){b.textContent='请等待离线练习就绪再试';return}
+ b.disabled=true;b.textContent='正在下载…'
+ const channel=new MessageChannel()
+ const done=ok=>{channel.port1.close();b.disabled=ok;b.textContent=ok?'离线识别已就绪':'下载失败，点此重试'}
+ const timeout=setTimeout(()=>done(false),90000)
+ channel.port1.onmessage=ev=>{clearTimeout(timeout);done(ev.data)}
+ worker.postMessage('cache-ocr',[channel.port2])
 }
 function render(){
  const nav=[['home',teacher?'工作台':'首页'],['book','错题本'],['paper','智能组卷'],['chart',teacher?'学情分析':'学习报告']]
@@ -293,6 +335,16 @@ document.addEventListener('click',async e=>{
  case 'close':dialog.close();break
  case 'role':modal('切换角色',btn('student','学员端 · 家长与学生共用','choice')+btn('teacher','教师端 · 审核、布置与批改','choice')+'<p>本机试用，切换角色不会切换学员。</p>');break
  case 'teacher':case 'student':teacher=act==='teacher';go('home');break
+ case 'installGuide':installGuide();break
+ case 'promptInstall':{
+   const event=promptEvent
+   if(!event)return installGuide()
+   promptEvent=null
+   try{await event.prompt();await event.userChoice}catch{}
+   if(dialog.open)installGuide()
+   break
+ }
+ case 'prepareOCR':prepareOCR(b);break
  case 'profile':profile();break
  case 'switch':db.index=+v;s=db.students[db.index];save();go('home');break
  case 'backup':json('拾题-'+today()+'.backup',{kind:'backup',student:s});break
