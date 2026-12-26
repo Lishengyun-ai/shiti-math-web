@@ -1,6 +1,6 @@
 // 只缓存公开应用文件，不拦截模型请求、用户数据或第三方链接。
-const version='shiti-app-d509e350034d90de'
-const files=['/','/index.html','/manifest.webmanifest','/app.js','/engine.js','/export.js','/style.css','/logo.svg','/hero.svg','/icon-192.png','/icon-512.png','/icon-180.png','/lib/browser.js','/lib/tesseract.min.js']
+const version='shiti-app-6e1e60e916529e97'
+const files=['/','/index.html','/manifest.json','/app.js','/engine.js','/export.js','/style.css','/logo.svg','/hero.svg','/icon-192.png','/icon-512.png','/icon-180.png','/lib/browser.js','/lib/tesseract.min.js']
 const ocr=['/lib/worker.min.js','/lib/chi_sim.traineddata.gz','/lib/tesseract-core-lstm.wasm.js','/lib/tesseract-core-simd-lstm.wasm.js','/lib/tesseract-core-relaxedsimd-lstm.wasm.js']
 self.addEventListener('install',e=>e.waitUntil(
  caches.open(version).then(c=>c.addAll(files.map(path=>new Request(path,{cache:'reload'}))))
